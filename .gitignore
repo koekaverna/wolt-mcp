@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wolt-mcp/
+tokens.json
+*.tmp
+.env
+.env.*
+npm-debug.log*
+!.env.example
+*.sqlite
+*.sqlite-*
+secret.key
+*.log
+deploy/wolt-mcp.env
+deploy/data/

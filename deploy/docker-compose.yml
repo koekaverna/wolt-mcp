@@ -1,0 +1,57 @@
+# Wolt MCP remote server (HTTP + OAuth) behind Caddy. Versioned template; run it from deploy/ or copy it with wolt-mcp.env and .env (see compose.env.example) elsewhere.
+# Variables for this file come from .env next to it (WOLT_MCP_SRC = repository path, WOLT_MCP_DATA = data directory).
+# Container settings (non-secret) come from wolt-mcp.env (copy wolt-mcp.env.example). The encryption key is generated into the data directory.
+name: wolt-mcp
+
+services:
+  wolt-mcp:
+    build:
+      context: ${WOLT_MCP_SRC:?set WOLT_MCP_SRC in .env to the repository path}
+    image: wolt-mcp:local
+    container_name: wolt-mcp
+    restart: unless-stopped
+    init: true
+    env_file: wolt-mcp.env
+    environment:
+      # Listen on the container interface; trust X-Forwarded-For only from the network gateway, which is where
+      # connections to the published port (i.e. Caddy's) arrive from on Docker Desktop.
+      WOLT_MCP_HOST: 0.0.0.0
+      WOLT_MCP_PORT: "8790"
+      WOLT_MCP_TRUST_PROXY: ${WOLT_MCP_GATEWAY:-172.30.0.1}
+      WOLT_MCP_DATA_DIR: /data
+      # Key file location (default /data/secret.key). To keep the key outside the data directory, mount it
+      # read-only (see volumes below) and point this at it.
+      # WOLT_MCP_KEY_FILE: /run/wolt-mcp/secret.key
+      # Heap below the container limit, so the process collects garbage before the kernel kills it.
+      NODE_OPTIONS: --max-old-space-size=160
+    ports:
+      # Host loopback only: Caddy reaches it, the LAN does not.
+      - "127.0.0.1:${WOLT_MCP_HOST_PORT:-8790}:8790"
+    volumes:
+      - ${WOLT_MCP_DATA:-./data}:/data
+      # Key outside the data directory (with WOLT_MCP_KEY_FILE above):
+      # - /path/to/secret.key:/run/wolt-mcp/secret.key:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    stop_grace_period: 15s
+    networks: [wolt]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  wolt:
+    name: wolt-mcp
+    ipam:
+      config:
+        # Fixed so WOLT_MCP_TRUST_PROXY above names the gateway exactly; chosen not to overlap other networks here.
+        - subnet: ${WOLT_MCP_SUBNET:-172.30.0.0/24}
+          gateway: ${WOLT_MCP_GATEWAY:-172.30.0.1}
